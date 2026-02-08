@@ -1,0 +1,375 @@
+<!-- <!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard - Direct Access</title>
+    <style>
+        body { font-family: sans-serif; background: #f4f4f4; padding: 20px; }
+        .box { max-width: 900px; margin: auto; background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .search-controls { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+        input, select { padding: 10px; border: 1px solid #ddd; border-radius: 5px; flex: 1; }
+        button { padding: 10px 20px; cursor: pointer; border: none; border-radius: 5px; background: #007bff; color: #fff; font-weight: bold; }
+        button:hover { background: #0056b3; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { border: 1px solid #eee; padding: 12px; text-align: left; }
+        th { background: #f8f8f8; }
+        .edit-btn { background: #ffc107; color: #000; padding: 5px 10px; border-radius: 4px; }
+        
+        /* Modal */
+        #editModal { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); justify-content:center; align-items:center; z-index: 1000; }
+        .modal-content { background:#fff; padding:25px; border-radius:10px; width:400px; }
+        .modal-content input { width: 100%; margin-bottom: 15px; display: block; box-sizing: border-box; }
+    </style>
+</head>
+<body>
+
+<div class="box">
+    <h2>Reservations Admin</h2>
+    <div class="search-controls">
+        <input type="date" id="sDate">
+        <button id="btnSDate">Search Date</button>
+        <input type="text" id="sPhone" placeholder="Phone Number">
+        <button id="btnSPhone">Search Phone</button>
+        <button id="btnAll" style="background:#6c757d;">Show All</button>
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Phone</th>
+                <th>Table</th>
+                <th>Time</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody id="resList"></tbody>
+    </table>
+</div>
+
+<div id="editModal">
+    <div class="modal-content">
+        <h3>Edit Reservation</h3>
+        <input id="eId" type="hidden">
+        <input id="efn" placeholder="First Name">
+        <input id="eln" placeholder="Last Name">
+        <input id="eph" placeholder="Phone">
+        <input id="eti" type="datetime-local">
+        <select id="eta" style="width:100%; margin-bottom:15px; padding:10px;">
+            <option value="T1">Table 1</option>
+            <option value="T2">Table 2</option>
+            <option value="T3">Table 3</option>
+            <option value="VIP">VIP Table</option>
+            <option value="OUT">Outdoor Table</option>
+        </select>
+        <button id="save" style="width:100%; background:#28a745;">Update</button>
+        <button onclick="document.getElementById('editModal').style.display='none'" style="width:100%; background:#dc3545; margin-top:10px;">Cancel</button>
+    </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.9.0/firebase-app.js";
+import { getFirestore, collection, getDocs, query, where, doc, updateDoc } from "https://www.gstatic.com/firebasejs/12.9.0/firebase-firestore.js";
+
+const firebaseConfig = {
+    apiKey: "AIzaSyAqt4WhR-KsT5u3eQ1af0_CmKlDNC62few",
+    authDomain: "kitchen-menu-28ba8.firebaseapp.com",
+    projectId: "kitchen-menu-28ba8",
+    storageBucket: "kitchen-menu-28ba8.firebasestorage.app",
+    messagingSenderId: "280104304769",
+    appId: "1:280104304769:web:40ec1188d8a7a7234d0d80"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const colRef = collection(db, "reservations");
+
+async function fetchData(q = colRef) {
+    const list = document.getElementById("resList");
+    list.innerHTML = "<tr><td colspan='5'>Loading...</td></tr>";
+    try {
+        const snapshot = await getDocs(q);
+        list.innerHTML = "";
+        if(snapshot.empty) {
+            list.innerHTML = "<tr><td colspan='5'>No data found.</td></tr>";
+            return;
+        }
+        snapshot.forEach(docSnap => {
+            const d = docSnap.data();
+            const tr = document.createElement("tr");
+            tr.innerHTML = `
+                <td>${d.firstName} ${d.lastName}</td>
+                <td>${d.phone}</td>
+                <td>${d.table}</td>
+                <td>${d.time}</td>
+                <td><button class="edit-btn" data-id="${docSnap.id}">Edit</button></td>
+            `;
+            tr.querySelector(".edit-btn").onclick = () => openEdit(docSnap.id, d);
+            list.appendChild(tr);
+        });
+    } catch (e) {
+        alert("Permission Error: Make sure Rules are set to 'true'");
+        console.error(e);
+    }
+}
+
+function openEdit(id, d) {
+    document.getElementById("eId").value = id;
+    document.getElementById("efn").value = d.firstName || "";
+    document.getElementById("eln").value = d.lastName || "";
+    document.getElementById("eph").value = d.phone || "";
+    document.getElementById("eti").value = d.time || "";
+    document.getElementById("eta").value = d.table || "T1";
+    document.getElementById("editModal").style.display = "flex";
+}
+
+document.getElementById("btnSDate").onclick = () => {
+    const v = document.getElementById("sDate").value;
+    if(!v) return;
+    fetchData(query(colRef, where("time", ">=", v + "T00:00"), where("time", "<=", v + "T23:59")));
+};
+
+document.getElementById("btnSPhone").onclick = () => {
+    const v = document.getElementById("sPhone").value.trim();
+    if(!v) return;
+    fetchData(query(colRef, where("phone", "==", v)));
+};
+
+document.getElementById("btnAll").onclick = () => fetchData();
+
+document.getElementById("save").onclick = async () => {
+    const id = document.getElementById("eId").value;
+    const btn = document.getElementById("save");
+    btn.disabled = true;
+    try {
+        await updateDoc(doc(db, "reservations", id), {
+            firstName: document.getElementById("efn").value,
+            lastName: document.getElementById("eln").value,
+            phone: document.getElementById("eph").value,
+            time: document.getElementById("eti").value,
+            table: document.getElementById("eta").value
+        });
+        alert("Updated!");
+        location.reload();
+    } catch (e) {
+        alert("Update failed!");
+        btn.disabled = false;
+    }
+};
+
+// تحميل البيانات عند فتح الصفحة لأول مرة
+fetchData();
+</script>
+</body>
+</html> -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Restaurant Control Panel</title>
+    <script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
+    <style>
+        :root { --red: #d63031; --orange: #e17055; --green: #00b894; --dark: #1e1e26; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--dark); color: #fff; padding: 20px; }
+        .container { max-width: 1200px; margin: auto; }
+        
+        .search-area { background: #2a2a35; padding: 20px; border-radius: 12px; display: flex; gap: 15px; margin-bottom: 20px; align-items: flex-end; }
+        input, select { padding: 12px; border-radius: 8px; border: 1px solid #444; background: #16161d; color: #fff; }
+        
+        button { padding: 12px 20px; border-radius: 8px; border: none; cursor: pointer; font-weight: bold; }
+        .btn-main { background: #3742fa; color: white; }
+
+        table { width: 100%; border-collapse: separate; border-spacing: 0 10px; }
+        th { padding: 15px; color: #888; text-transform: uppercase; font-size: 13px; }
+        td { background: #2a2a35; padding: 15px; text-align: center; border-top: 1px solid #333; border-bottom: 1px solid #333; }
+        
+        /* تحسين الألوان لتظهر بوضوح في أول عمود */
+        .status-badge { width: 15px; height: 15px; border-radius: 50%; display: inline-block; margin-right: 10px; }
+        
+        /* تلوين الصفوف بناءً على الحالة */
+        .expired td { border-left: 10px solid var(--red); }
+        .active td { border-left: 10px solid var(--orange); }
+        .future td { border-left: 10px solid var(--green); }
+        
+        .qr-canvas { background: white; padding: 4px; border-radius: 4px; width: 75px !important; height: 75px !important; }
+        .time-box { font-size: 14px; }
+        .time-label { color: #aaa; font-size: 11px; display: block; font-weight: bold; }
+
+        #editModal { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); justify-content:center; align-items:center; z-index: 1000; }
+        .modal-box { background:#2a2a35; padding:30px; border-radius:15px; width:400px; }
+        .modal-box label { font-size: 14px; margin-bottom: 5px; display: block; color: #ccc; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Restaurant Monitor 2026</h2>
+    
+    <div class="search-area">
+        <input type="date" id="sDate">
+        <input type="text" id="sPhone" placeholder="Search Phone...">
+        <button class="btn-main" onclick="loadData()">Refresh / Search</button>
+        <button onclick="clearSearch()" style="background:#444; color:#fff;">Show All</button>
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>QR & Status</th>
+                <th>Client</th>
+                <th>Num of People</th>
+                <th>Table</th>
+                <th>Time Schedule</th>
+                <th>Control</th>
+            </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+    </table>
+</div>
+
+<div id="editModal">
+    <div class="modal-box">
+        <h3>Update Booking</h3>
+        <input type="hidden" id="mId">
+        
+        <label>Start Time</label>
+        <input type="datetime-local" id="mStart" style="width:100%; margin-bottom:15px;">
+        
+        <label>End Time</label>
+        <input type="datetime-local" id="mEnd" style="width:100%; margin-bottom:15px;">
+        
+        <label>Num of People</label>
+        <input type="number" id="mPeople" style="width:100%; margin-bottom:15px;">
+        
+        <label>Assigned Table</label>
+        <select id="mTable" style="width:100%; margin-bottom:20px;">
+            <option value="T1">Table 1</option>
+            <option value="T2">Table 2</option>
+            <option value="T3">Table 3</option>
+            <option value="VIP">VIP Table</option>
+            <option value="OUT">Outdoor Table</option>
+        </select>
+        
+        <button onclick="updateBooking()" style="background:var(--green); color:#000; width:100%; margin-bottom:10px;">Save Updates</button>
+        <button onclick="closeModal()" style="background:#444; color:#fff; width:100%;">Close</button>
+    </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.9.0/firebase-app.js";
+import { getFirestore, collection, getDocs, doc, updateDoc, query, where } from "https://www.gstatic.com/firebasejs/12.9.0/firebase-firestore.js";
+
+const firebaseConfig = {
+    apiKey: "AIzaSyAqt4WhR-KsT5u3eQ1af0_CmKlDNC62few",
+    authDomain: "kitchen-menu-28ba8.firebaseapp.com",
+    projectId: "kitchen-menu-28ba8",
+    storageBucket: "kitchen-menu-28ba8.firebasestorage.app",
+    messagingSenderId: "280104304769",
+    appId: "1:280104304769:web:40ec1188d8a7a7234d0d80"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const colRef = collection(db, "reservations");
+
+function formatDate(dStr) {
+    if(!dStr) return "Not Set";
+    const d = new Date(dStr);
+    return d.toLocaleString('en-GB', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' });
+}
+
+window.loadData = async () => {
+    const tbody = document.getElementById("tableBody");
+    const sDate = document.getElementById("sDate").value;
+    const sPhone = document.getElementById("sPhone").value.trim();
+    
+    tbody.innerHTML = "<tr><td colspan='6'>Loading...</td></tr>";
+    
+    let q = colRef;
+    if(sPhone) q = query(colRef, where("phone", "==", sPhone));
+    else if(sDate) q = query(colRef, where("time", ">=", sDate + "T00:00"), where("time", "<=", sDate + "T23:59"));
+
+    const snap = await getDocs(q);
+    tbody.innerHTML = "";
+    const now = new Date();
+
+    snap.forEach(docSnap => {
+        const d = docSnap.data();
+        const start = new Date(d.time);
+        const end = d.endTime ? new Date(d.endTime) : new Date(start.getTime() + (2 * 60 * 60 * 1000));
+        
+        let rowClass = "future"; // أخضر (مستقبل)
+        let colorHex = "#00b894";
+        
+        if (now > end) {
+            rowClass = "expired"; // أحمر (انتهى)
+            colorHex = "#d63031";
+        } else if (now >= start && now <= end) {
+            rowClass = "active"; // برتقالي (الآن)
+            colorHex = "#e17055";
+        }
+
+        const tr = document.createElement("tr");
+        tr.className = rowClass;
+        tr.innerHTML = `
+            <td>
+                <div class="status-badge" style="background:${colorHex}"></div>
+                <canvas id="qr-${docSnap.id}" class="qr-canvas"></canvas>
+            </td>
+            <td style="text-align:left">
+                <strong>${d.firstName || 'User'}</strong><br>
+                <small>${d.phone || 'No Phone'}</small>
+            </td>
+            <td><strong>${d.people || 0}</strong></td>
+            <td><b style="color:#ffa502">${d.table || 'N/A'}</b></td>
+            <td class="time-box">
+                <span class="time-label">START</span> ${formatDate(d.time)}<br>
+                <span class="time-label">END</span> ${formatDate(d.endTime) === "Not Set" ? formatDate(end) : formatDate(d.endTime)}
+            </td>
+            <td><button style="background:#ffc107; color:#000" onclick='openModal("${docSnap.id}", ${JSON.stringify(d)})'>Edit</button></td>
+        `;
+        tbody.appendChild(tr);
+        
+        const qrData = JSON.stringify({id: docSnap.id, name: d.firstName, table: d.table, time: d.time});
+        QRCode.toCanvas(document.getElementById(`qr-${docSnap.id}`), qrData, { width: 75 });
+    });
+};
+
+window.openModal = (id, d) => {
+    document.getElementById("mId").value = id;
+    document.getElementById("mStart").value = d.time || "";
+    document.getElementById("mEnd").value = d.endTime || "";
+    document.getElementById("mPeople").value = d.people || "";
+    document.getElementById("mTable").value = d.table || "T1";
+    document.getElementById("editModal").style.display = "flex";
+};
+
+window.closeModal = () => document.getElementById("editModal").style.display = "none";
+
+window.clearSearch = () => {
+    document.getElementById("sDate").value = "";
+    document.getElementById("sPhone").value = "";
+    loadData();
+}
+
+window.updateBooking = async () => {
+    const id = document.getElementById("mId").value;
+    try {
+        await updateDoc(doc(db, "reservations", id), {
+            time: document.getElementById("mStart").value,
+            endTime: document.getElementById("mEnd").value,
+            people: Number(document.getElementById("mPeople").value),
+            table: document.getElementById("mTable").value
+        });
+        alert("Updated Successfully!");
+        closeModal();
+        loadData();
+    } catch (e) { alert("Error!"); }
+};
+
+loadData();
+</script>
+</body>
+</html>
